@@ -6,7 +6,6 @@
 <meta name="robots" content="noindex, nofollow">
 <title>LTL Shipment Executive Dashboard</title>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
 <style>
 * { margin: 0; padding: 0; box-sizing: border-box; }
 body {
@@ -473,7 +472,11 @@ const CFG = {
   passHash: 'f86a90912861a646741c72a9763a611a64425dc5f65d614b46ac6e44534d0daf',
   salt: 'GT-LTL-2026-SALT',
   adminUser: 'danm',
-  src: 'aHR0cHM6Ly9kb2NzLmdvb2dsZS5jb20vc3ByZWFkc2hlZXRzL2QvMWtVSkdTYzJZZmwtV21VVDZIRlJPaEZtdGhmdVhUbkVjeXdLZDNiQU9ZcTgvZXhwb3J0P2Zvcm1hdD1jc3Y='
+  // Apps Script web app bound to the LTL sheet. With the secure script deployed
+  // (see apps-script/Code.gs) it verifies credentials server-side and returns only
+  // the caller's rows; with the legacy script it returns everything and the
+  // dashboard falls back to filtering client-side.
+  api: 'https://script.google.com/macros/s/AKfycbxQbvbLbGwDs7Az2RCR5jysSks9_xbEKi6fjHJ435P-kda3j3TTsf1TA7EuepubK9U9cA/exec'
 };
 
 /* ================= STATE ================= */
@@ -501,13 +504,13 @@ $('loginForm').addEventListener('submit', async e => {
   btn.disabled = true; btn.textContent = 'Signing in…';
   try {
     const hash = await sha256Hex(pass + '|' + CFG.salt);
-    if (hash !== CFG.passHash) throw new Error('bad');
-    const all = await loadData();
-    const scoped = scopeRows(all, user);
-    if (scoped === null) throw new Error('bad');
-    startSession(user, scoped);
+    if (hash !== CFG.passHash) throw new Error('auth');
+    const scoped = await loadScoped(user, pass);
+    startSession(user, pass, scoped);
   } catch (err) {
-    showLoginError('Invalid customer name or password. Please try again.');
+    showLoginError(err && err.message === 'auth'
+      ? 'Invalid customer name or password. Please try again.'
+      : 'Could not load shipment data. Please try again in a moment.');
   } finally {
     btn.disabled = false; btn.textContent = 'Sign In';
   }
@@ -523,11 +526,13 @@ function scopeRows(all, user) {
   return mine.length ? mine : null;   // unknown customer name -> reject login
 }
 
-function startSession(user, scoped) {
+function startSession(user, pass, scoped) {
   const isAdmin = user.trim().toLowerCase() === CFG.adminUser;
   session = { user: user.trim(), isAdmin };
   rows = scoped;
-  try { sessionStorage.setItem('ltl_session', JSON.stringify({ u: session.user })); } catch (e) {}
+  // Stored per-tab only, cleared on sign-out or tab close; needed so a page
+  // refresh can re-authenticate against the server-side API.
+  try { sessionStorage.setItem('ltl_session', JSON.stringify({ u: session.user, p: pass })); } catch (e) {}
   $('loginScreen').style.display = 'none';
   $('app').style.display = 'block';
   $('whoName').textContent = isAdmin ? 'Dan M' : displayCustomer(scoped);
@@ -549,37 +554,60 @@ $('logoutBtn').addEventListener('click', () => {
   location.reload();
 });
 
-// Restore session on refresh (re-validates against freshly loaded data)
+// Restore session on refresh (re-authenticates and reloads fresh data)
 (async function restore() {
   let saved = null;
   try { saved = JSON.parse(sessionStorage.getItem('ltl_session') || 'null'); } catch (e) {}
-  if (!saved || !saved.u) return;
+  if (!saved || !saved.u || !saved.p) return;
   showLoading(true);
   try {
-    const all = await loadData();
-    const scoped = scopeRows(all, saved.u);
-    if (scoped !== null) startSession(saved.u, scoped);
-  } catch (e) {}
+    const scoped = await loadScoped(saved.u, saved.p);
+    startSession(saved.u, saved.p, scoped);
+  } catch (e) {
+    try { sessionStorage.removeItem('ltl_session'); } catch (e2) {}
+  }
   showLoading(false);
 })();
 
 function showLoading(on) { $('loadingOverlay').style.display = on ? 'flex' : 'none'; }
 
 /* ================= DATA ================= */
-async function loadData() {
+// Calls the Apps Script API with credentials. Secure script responds
+// {ok, admin, rows} already scoped server-side; the legacy script responds with a
+// bare array of all rows, in which case we scope client-side. Throws 'auth' on
+// rejected credentials.
+async function loadScoped(user, pass) {
   showLoading(true);
   try {
-    const url = atob(CFG.src);
-    const res = await fetch(url, { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const text = await res.text();
-    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+    let data = null;
+    try {
+      const res = await fetch(CFG.api, { method: 'POST', body: JSON.stringify({ user, pass }) });
+      data = JSON.parse(await res.text());
+    } catch (e) { /* legacy script may not accept POST — retry as GET below */ }
+    // Only the secure script answers POST with {ok:...} (or an array from very old
+    // versions); any other shape means a legacy doPost handled it — retry as GET.
+    if (data !== null && !Array.isArray(data) && typeof data.ok === 'undefined') data = null;
+    if (data === null) {
+      const res = await fetch(CFG.api + '?user=' + encodeURIComponent(user) + '&pass=' + encodeURIComponent(pass), { cache: 'no-store' });
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      data = JSON.parse(await res.text());
+    }
     loadedAt = new Date();
     $('refreshInfo').textContent = 'Data refreshed ' + loadedAt.toLocaleString();
-    return parsed.data.map(prepRow).filter(r => r.proNumber || r.bolNumber || r.customerName);
+    if (Array.isArray(data)) {                      // legacy: full dataset
+      const scoped = scopeRows(cleanRows(data), user);
+      if (scoped === null) throw new Error('auth');
+      return scoped;
+    }
+    if (data && data.ok) return cleanRows(data.rows);  // secure: server-scoped
+    throw new Error('auth');
   } finally {
     showLoading(false);
   }
+}
+
+function cleanRows(arr) {
+  return arr.map(prepRow).filter(r => r.proNumber || r.bolNumber || r.customerName);
 }
 
 function parseDate(s) {
@@ -603,11 +631,12 @@ const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
 function prepRow(r) {
   const o = {};
   for (const k in r) o[k.trim()] = typeof r[k] === 'string' ? r[k].trim() : r[k];
-  o.customerName = o.customerName || '';
-  o.status = (o.status || '').toUpperCase();
+  o.customerName = String(o.customerName || '');
+  o.status = String(o.status || '').toUpperCase();
   o._pickup = parseDate(o.pickupDate) || parseDate(o.transactionDate);
   o._est = parseDate(o.estDeliveryDate);
-  o._act = parseDate(o['Actual Delivery Date']);
+  // API uses camelCase keys; CSV-era sheet headers used spaced names
+  o._act = parseDate(o.actualDeliveryDate || o['Actual Delivery Date']);
   if (o._pickup) {
     o._monthKey = o._pickup.getFullYear() + '-' + String(o._pickup.getMonth() + 1).padStart(2, '0');
     o._monthLabel = MONTH_NAMES[o._pickup.getMonth()] + ' ' + o._pickup.getFullYear();
