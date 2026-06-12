@@ -1,0 +1,932 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>LTL Shipment Executive Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/papaparse@5.4.1/papaparse.min.js"></script>
+<style>
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+  background: #f0f4f8;
+  color: #1e293b;
+  min-height: 100vh;
+}
+
+/* ---------- Login ---------- */
+#loginScreen {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+  padding: 20px;
+}
+.login-card {
+  background: white;
+  border-radius: 14px;
+  padding: 40px 36px;
+  width: 100%;
+  max-width: 410px;
+  box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+}
+.login-card .brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+.login-card .brand .logo {
+  width: 44px; height: 44px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #1d4ed8, #0e7490);
+  display: flex; align-items: center; justify-content: center;
+  color: white; font-weight: 800; font-size: 15px;
+  letter-spacing: 0.5px;
+  flex-shrink: 0;
+}
+.login-card h1 { font-size: 21px; color: #1a1a2e; line-height: 1.25; }
+.login-card .subtitle { color: #64748b; font-size: 13.5px; margin: 10px 0 26px; }
+.login-card label {
+  display: block;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #475569;
+  margin: 0 0 6px;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.login-card input {
+  width: 100%;
+  padding: 11px 13px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 15px;
+  margin-bottom: 18px;
+  outline: none;
+  transition: border-color 0.15s, box-shadow 0.15s;
+}
+.login-card input:focus { border-color: #1d4ed8; box-shadow: 0 0 0 3px rgba(29,78,216,0.12); }
+.btn-login {
+  width: 100%;
+  padding: 12px;
+  background: #1d4ed8;
+  color: white;
+  border: none;
+  border-radius: 8px;
+  font-size: 15.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-login:hover { background: #1e40af; }
+.btn-login:disabled { background: #93a8e8; cursor: wait; }
+.login-error {
+  display: none;
+  background: #fef2f2;
+  border: 1px solid #fecaca;
+  color: #b91c1c;
+  border-radius: 8px;
+  padding: 10px 13px;
+  font-size: 13.5px;
+  margin-bottom: 16px;
+}
+.login-note {
+  margin-top: 22px;
+  font-size: 12px;
+  color: #94a3b8;
+  text-align: center;
+}
+
+/* ---------- App shell ---------- */
+#app { display: none; }
+.topbar {
+  background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+  color: white;
+  padding: 16px 28px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.topbar .title { display: flex; align-items: center; gap: 14px; }
+.topbar .logo {
+  width: 40px; height: 40px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #1d4ed8, #0e7490);
+  display: flex; align-items: center; justify-content: center;
+  font-weight: 800; font-size: 13px;
+}
+.topbar h1 { font-size: 19px; font-weight: 700; }
+.topbar .sub { font-size: 12.5px; color: #9fb3d1; margin-top: 2px; }
+.userbox { display: flex; align-items: center; gap: 14px; }
+.userbox .who { text-align: right; }
+.userbox .who .name { font-weight: 700; font-size: 14.5px; }
+.userbox .who .role { font-size: 11.5px; color: #9fb3d1; text-transform: uppercase; letter-spacing: 0.7px; }
+.btn-logout {
+  background: rgba(255,255,255,0.1);
+  border: 1px solid rgba(255,255,255,0.25);
+  color: white;
+  padding: 8px 16px;
+  border-radius: 7px;
+  font-size: 13px;
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.btn-logout:hover { background: rgba(255,255,255,0.2); }
+
+.container { max-width: 1480px; margin: 0 auto; padding: 22px 26px 50px; }
+
+/* ---------- Filter bar ---------- */
+.filterbar {
+  background: white;
+  border-radius: 12px;
+  padding: 14px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+  box-shadow: 0 1px 4px rgba(16,42,84,0.08);
+  margin-bottom: 20px;
+}
+.filterbar .field { display: flex; flex-direction: column; gap: 5px; }
+.filterbar label {
+  font-size: 11px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+}
+.filterbar select, .filterbar input {
+  padding: 8px 11px;
+  border: 1.5px solid #cbd5e1;
+  border-radius: 7px;
+  font-size: 13.5px;
+  background: white;
+  color: #1e293b;
+  min-width: 150px;
+  outline: none;
+}
+.filterbar select:focus, .filterbar input:focus { border-color: #1d4ed8; }
+.btn-clear {
+  background: #eef2ff;
+  color: #1d4ed8;
+  border: 1.5px solid #c7d2fe;
+  border-radius: 7px;
+  padding: 8px 15px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.btn-clear:hover { background: #e0e7ff; }
+.refresh-info { margin-left: auto; font-size: 12px; color: #94a3b8; align-self: center; }
+
+/* ---------- KPI cards ---------- */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 14px;
+  margin-bottom: 22px;
+}
+.kpi {
+  background: white;
+  border-radius: 12px;
+  padding: 17px 18px;
+  box-shadow: 0 1px 4px rgba(16,42,84,0.08);
+  border-top: 4px solid #cbd5e1;
+}
+.kpi .label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #64748b;
+  text-transform: uppercase;
+  letter-spacing: 0.7px;
+}
+.kpi .value { font-size: 30px; font-weight: 800; margin-top: 6px; color: #0f172a; }
+.kpi .hint { font-size: 11.5px; color: #94a3b8; margin-top: 4px; }
+.kpi.total    { border-top-color: #1d4ed8; }
+.kpi.delivered{ border-top-color: #16a34a; }
+.kpi.ontime   { border-top-color: #0e7490; }
+.kpi.late     { border-top-color: #dc2626; cursor: pointer; transition: transform 0.1s, box-shadow 0.15s; }
+.kpi.late:hover { transform: translateY(-2px); box-shadow: 0 5px 14px rgba(220,38,38,0.18); }
+.kpi.late.active { background: #fef2f2; outline: 2px solid #dc2626; }
+.kpi.late .value { color: #dc2626; }
+.kpi.transit  { border-top-color: #2563eb; }
+.kpi.cancelled{ border-top-color: #94a3b8; }
+.kpi.late .hint { color: #dc2626; font-weight: 600; }
+
+/* ---------- Charts ---------- */
+.chart-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.chart-grid2 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.card {
+  background: white;
+  border-radius: 12px;
+  padding: 18px 20px;
+  box-shadow: 0 1px 4px rgba(16,42,84,0.08);
+}
+.card h3 {
+  font-size: 14.5px;
+  color: #1e293b;
+  margin-bottom: 4px;
+}
+.card .card-sub { font-size: 12px; color: #94a3b8; margin-bottom: 12px; }
+.chart-wrap { position: relative; height: 280px; }
+.chart-wrap.tall { height: 320px; }
+
+/* ---------- Table ---------- */
+.table-card { padding: 0; overflow: hidden; }
+.table-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 20px 12px;
+}
+.table-head h3 { font-size: 15px; }
+.table-head .count { font-size: 12.5px; color: #64748b; }
+.table-scroll { overflow-x: auto; max-height: 640px; overflow-y: auto; }
+table { width: 100%; border-collapse: collapse; font-size: 13px; }
+thead th {
+  position: sticky;
+  top: 0;
+  background: #f1f5f9;
+  color: #475569;
+  text-align: left;
+  padding: 10px 12px;
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  border-bottom: 2px solid #e2e8f0;
+  z-index: 2;
+}
+thead th:hover { background: #e2e8f0; }
+thead th .arrow { font-size: 10px; color: #1d4ed8; margin-left: 4px; }
+tbody td { padding: 9px 12px; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+tbody tr:hover { background: #f8fafc; }
+tbody tr.row-late { background: #fff5f5; }
+tbody tr.row-late:hover { background: #ffecec; }
+.badge {
+  display: inline-block;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.3px;
+}
+.b-delivered { background: #dcfce7; color: #15803d; }
+.b-in_transit { background: #dbeafe; color: #1d4ed8; }
+.b-cancelled { background: #e2e8f0; color: #64748b; }
+.b-pending_pickup { background: #fef3c7; color: #b45309; }
+.b-other { background: #ede9fe; color: #6d28d9; }
+.chip-late { color: #dc2626; font-weight: 700; }
+.chip-ontime { color: #16a34a; font-weight: 600; }
+.chip-pastdue { color: #d97706; font-weight: 700; }
+.chip-na { color: #cbd5e1; }
+.empty-msg { padding: 40px; text-align: center; color: #94a3b8; font-size: 14px; }
+
+#loadingOverlay {
+  display: none;
+  position: fixed; inset: 0;
+  background: rgba(255,255,255,0.85);
+  z-index: 100;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 14px;
+}
+.spinner {
+  width: 42px; height: 42px;
+  border: 4px solid #e2e8f0;
+  border-top-color: #1d4ed8;
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+#loadingOverlay .msg { color: #475569; font-size: 14.5px; font-weight: 600; }
+
+@media (max-width: 980px) {
+  .chart-grid, .chart-grid2 { grid-template-columns: 1fr; }
+  .refresh-info { margin-left: 0; }
+}
+</style>
+</head>
+<body>
+
+<!-- ================= LOGIN ================= -->
+<div id="loginScreen">
+  <div class="login-card">
+    <div class="brand">
+      <div class="logo">LTL</div>
+      <h1>LTL Shipment<br>Executive Dashboard</h1>
+    </div>
+    <div class="subtitle">Sign in to view your shipment performance.</div>
+    <div class="login-error" id="loginError"></div>
+    <form id="loginForm" autocomplete="off">
+      <label for="loginUser">Customer Name</label>
+      <input type="text" id="loginUser" placeholder="Enter your customer name" autocomplete="username" required>
+      <label for="loginPass">Password</label>
+      <input type="password" id="loginPass" placeholder="Enter password" autocomplete="current-password" required>
+      <button type="submit" class="btn-login" id="loginBtn">Sign In</button>
+    </form>
+    <div class="login-note">Authorized customers only. All access is restricted to your own shipment records.</div>
+  </div>
+</div>
+
+<!-- ================= APP ================= -->
+<div id="app">
+  <div class="topbar">
+    <div class="title">
+      <div class="logo">LTL</div>
+      <div>
+        <h1>LTL Shipment Executive Dashboard</h1>
+        <div class="sub" id="scopeLine">&nbsp;</div>
+      </div>
+    </div>
+    <div class="userbox">
+      <div class="who">
+        <div class="name" id="whoName"></div>
+        <div class="role" id="whoRole"></div>
+      </div>
+      <button class="btn-logout" id="logoutBtn">Sign Out</button>
+    </div>
+  </div>
+
+  <div class="container">
+
+    <div class="filterbar">
+      <div class="field" id="customerField" style="display:none;">
+        <label>Customer</label>
+        <select id="fCustomer"><option value="">All Customers</option></select>
+      </div>
+      <div class="field">
+        <label>Month (Pickup)</label>
+        <select id="fMonth"><option value="">All Months</option></select>
+      </div>
+      <div class="field">
+        <label>Status</label>
+        <select id="fStatus"><option value="">All Statuses</option></select>
+      </div>
+      <div class="field">
+        <label>Search</label>
+        <input type="text" id="fSearch" placeholder="PRO, BOL, receiver, shipper…">
+      </div>
+      <button class="btn-clear" id="btnClear">Clear Filters</button>
+      <div class="refresh-info" id="refreshInfo"></div>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi total"><div class="label">Total Shipments</div><div class="value" id="kTotal">–</div><div class="hint" id="kTotalHint"></div></div>
+      <div class="kpi delivered"><div class="label">Delivered</div><div class="value" id="kDelivered">–</div><div class="hint" id="kDeliveredHint"></div></div>
+      <div class="kpi ontime"><div class="label">On-Time Rate</div><div class="value" id="kOnTime">–</div><div class="hint">of delivered w/ delivery dates</div></div>
+      <div class="kpi late" id="kpiLate" title="Click to show only late shipments in the table">
+        <div class="label">Late Deliveries</div><div class="value" id="kLate">–</div><div class="hint" id="kLateHint">click to filter table</div>
+      </div>
+      <div class="kpi transit"><div class="label">In Transit</div><div class="value" id="kTransit">–</div><div class="hint" id="kTransitHint"></div></div>
+      <div class="kpi cancelled"><div class="label">Cancelled</div><div class="value" id="kCancelled">–</div><div class="hint">&nbsp;</div></div>
+    </div>
+
+    <div class="chart-grid">
+      <div class="card">
+        <h3>Shipments by Month</h3>
+        <div class="card-sub">On-time vs late deliveries, plus other statuses (by pickup month)</div>
+        <div class="chart-wrap"><canvas id="chMonthly"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>Status Breakdown</h3>
+        <div class="card-sub">Share of shipments by current status</div>
+        <div class="chart-wrap"><canvas id="chStatus"></canvas></div>
+      </div>
+    </div>
+
+    <div class="chart-grid2">
+      <div class="card">
+        <h3>Late Deliveries by Receiver</h3>
+        <div class="card-sub">Top receivers ranked by number of late deliveries</div>
+        <div class="chart-wrap tall"><canvas id="chLateReceiver"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>Shipments by Receiver</h3>
+        <div class="card-sub">Top receivers by shipment count (late portion in red)</div>
+        <div class="chart-wrap tall"><canvas id="chReceiver"></canvas></div>
+      </div>
+    </div>
+
+    <div class="chart-grid2">
+      <div class="card">
+        <h3>Shipments by Shipping Location</h3>
+        <div class="card-sub">Top origin shippers by shipment count (late portion in red)</div>
+        <div class="chart-wrap tall"><canvas id="chShipper"></canvas></div>
+      </div>
+      <div class="card">
+        <h3>Late Deliveries by Carrier</h3>
+        <div class="card-sub">Carriers ranked by late deliveries vs total delivered</div>
+        <div class="chart-wrap tall"><canvas id="chCarrier"></canvas></div>
+      </div>
+    </div>
+
+    <div class="card table-card">
+      <div class="table-head">
+        <h3>Shipment Detail</h3>
+        <div class="count" id="tblCount"></div>
+      </div>
+      <div class="table-scroll">
+        <table id="shipTable">
+          <thead><tr id="tblHeadRow"></tr></thead>
+          <tbody id="tblBody"></tbody>
+        </table>
+        <div class="empty-msg" id="emptyMsg" style="display:none;">No shipments match the current filters.</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<div id="loadingOverlay">
+  <div class="spinner"></div>
+  <div class="msg">Loading shipment data…</div>
+</div>
+
+<script>
+'use strict';
+
+/* ================= CONFIG ================= */
+const CFG = {
+  // SHA-256 of (password + '|' + salt). The plaintext password is never stored here.
+  passHash: 'f86a90912861a646741c72a9763a611a64425dc5f65d614b46ac6e44534d0daf',
+  salt: 'GT-LTL-2026-SALT',
+  adminUser: 'danm',
+  src: 'aHR0cHM6Ly9kb2NzLmdvb2dsZS5jb20vc3ByZWFkc2hlZXRzL2QvMWtVSkdTYzJZZmwtV21VVDZIRlJPaEZtdGhmdVhUbkVjeXdLZDNiQU9ZcTgvZXhwb3J0P2Zvcm1hdD1jc3Y='
+};
+
+/* ================= STATE ================= */
+let session = null;       // { user, isAdmin }
+let rows = [];            // rows scoped to the logged-in user
+let loadedAt = null;
+let filters = { customer: '', month: '', status: '', search: '', lateOnly: false };
+let sortState = { key: 'pickupDate', dir: -1 };
+const charts = {};
+
+const $ = id => document.getElementById(id);
+
+/* ================= AUTH ================= */
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+}
+
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const user = $('loginUser').value.trim();
+  const pass = $('loginPass').value;
+  const btn = $('loginBtn');
+  hideLoginError();
+  btn.disabled = true; btn.textContent = 'Signing in…';
+  try {
+    const hash = await sha256Hex(pass + '|' + CFG.salt);
+    if (hash !== CFG.passHash) throw new Error('bad');
+    const all = await loadData();
+    const scoped = scopeRows(all, user);
+    if (scoped === null) throw new Error('bad');
+    startSession(user, scoped);
+  } catch (err) {
+    showLoginError('Invalid customer name or password. Please try again.');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Sign In';
+  }
+});
+
+function showLoginError(msg) { const el = $('loginError'); el.textContent = msg; el.style.display = 'block'; }
+function hideLoginError() { $('loginError').style.display = 'none'; }
+
+function scopeRows(all, user) {
+  const u = user.trim().toLowerCase();
+  if (u === CFG.adminUser) return all;
+  const mine = all.filter(r => (r.customerName || '').trim().toLowerCase() === u);
+  return mine.length ? mine : null;   // unknown customer name -> reject login
+}
+
+function startSession(user, scoped) {
+  const isAdmin = user.trim().toLowerCase() === CFG.adminUser;
+  session = { user: user.trim(), isAdmin };
+  rows = scoped;
+  try { sessionStorage.setItem('ltl_session', JSON.stringify({ u: session.user })); } catch (e) {}
+  $('loginScreen').style.display = 'none';
+  $('app').style.display = 'block';
+  $('whoName').textContent = isAdmin ? 'Dan M' : displayCustomer(scoped);
+  $('whoRole').textContent = isAdmin ? 'Administrator — All Customers' : 'Customer View';
+  $('scopeLine').textContent = isAdmin
+    ? 'All customers · ' + rows.length + ' shipments loaded'
+    : 'Showing shipments for ' + displayCustomer(scoped) + ' only';
+  $('customerField').style.display = isAdmin ? '' : 'none';
+  buildFilterOptions();
+  render();
+}
+
+function displayCustomer(scoped) {
+  return scoped.length ? (scoped[0].customerName || '').trim() : session.user;
+}
+
+$('logoutBtn').addEventListener('click', () => {
+  try { sessionStorage.removeItem('ltl_session'); } catch (e) {}
+  location.reload();
+});
+
+// Restore session on refresh (re-validates against freshly loaded data)
+(async function restore() {
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem('ltl_session') || 'null'); } catch (e) {}
+  if (!saved || !saved.u) return;
+  showLoading(true);
+  try {
+    const all = await loadData();
+    const scoped = scopeRows(all, saved.u);
+    if (scoped !== null) startSession(saved.u, scoped);
+  } catch (e) {}
+  showLoading(false);
+})();
+
+function showLoading(on) { $('loadingOverlay').style.display = on ? 'flex' : 'none'; }
+
+/* ================= DATA ================= */
+async function loadData() {
+  showLoading(true);
+  try {
+    const url = atob(CFG.src);
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const text = await res.text();
+    const parsed = Papa.parse(text, { header: true, skipEmptyLines: true });
+    loadedAt = new Date();
+    $('refreshInfo').textContent = 'Data refreshed ' + loadedAt.toLocaleString();
+    return parsed.data.map(prepRow).filter(r => r.proNumber || r.bolNumber || r.customerName);
+  } finally {
+    showLoading(false);
+  }
+}
+
+function parseDate(s) {
+  if (!s) return null;
+  s = String(s).trim();
+  if (!s) return null;
+  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+  if (m) return new Date(+m[1], +m[2] - 1, +m[3]);
+  m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if (m) return new Date(+m[3], +m[1] - 1, +m[2]);
+  const d = new Date(s);
+  return isNaN(d) ? null : d;
+}
+
+function fmtDate(d) {
+  return d ? (d.getMonth() + 1) + '/' + d.getDate() + '/' + d.getFullYear() : '';
+}
+
+const MONTH_NAMES = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+
+function prepRow(r) {
+  const o = {};
+  for (const k in r) o[k.trim()] = typeof r[k] === 'string' ? r[k].trim() : r[k];
+  o.customerName = o.customerName || '';
+  o.status = (o.status || '').toUpperCase();
+  o._pickup = parseDate(o.pickupDate) || parseDate(o.transactionDate);
+  o._est = parseDate(o.estDeliveryDate);
+  o._act = parseDate(o['Actual Delivery Date']);
+  if (o._pickup) {
+    o._monthKey = o._pickup.getFullYear() + '-' + String(o._pickup.getMonth() + 1).padStart(2, '0');
+    o._monthLabel = MONTH_NAMES[o._pickup.getMonth()] + ' ' + o._pickup.getFullYear();
+  } else {
+    o._monthKey = '0000-00';
+    o._monthLabel = 'Unknown';
+  }
+  // Lateness: delivered with both dates -> compare; in transit past est date -> past due
+  o._late = false; o._onTime = false; o._pastDue = false; o._daysLate = null;
+  if (o.status === 'DELIVERED' && o._est && o._act) {
+    const days = Math.round((o._act - o._est) / 86400000);
+    o._daysLate = days;
+    if (days > 0) o._late = true; else o._onTime = true;
+  } else if (o.status === 'IN_TRANSIT' && o._est) {
+    const today = new Date(); today.setHours(0, 0, 0, 0);
+    const days = Math.round((today - o._est) / 86400000);
+    if (days > 0) { o._pastDue = true; o._daysLate = days; }
+  }
+  return o;
+}
+
+/* ================= FILTERS ================= */
+function buildFilterOptions() {
+  // Months (chronological, newest first)
+  const months = new Map();
+  rows.forEach(r => months.set(r._monthKey, r._monthLabel));
+  const keys = Array.from(months.keys()).sort().reverse();
+  $('fMonth').innerHTML = '<option value="">All Months</option>' +
+    keys.map(k => `<option value="${k}">${esc(months.get(k))}</option>`).join('');
+
+  // Statuses
+  const statuses = Array.from(new Set(rows.map(r => r.status).filter(Boolean))).sort();
+  $('fStatus').innerHTML = '<option value="">All Statuses</option>' +
+    statuses.map(s => `<option value="${esc(s)}">${esc(prettyStatus(s))}</option>`).join('');
+
+  // Customers (admin only)
+  if (session.isAdmin) {
+    const customers = Array.from(new Set(rows.map(r => r.customerName).filter(Boolean))).sort((a, b) => a.localeCompare(b));
+    $('fCustomer').innerHTML = '<option value="">All Customers</option>' +
+      customers.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
+  }
+}
+
+function prettyStatus(s) {
+  return s.replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, c => c.toUpperCase());
+}
+
+['fCustomer', 'fMonth', 'fStatus'].forEach(id => $(id).addEventListener('change', () => {
+  filters.customer = $('fCustomer').value;
+  filters.month = $('fMonth').value;
+  filters.status = $('fStatus').value;
+  render();
+}));
+$('fSearch').addEventListener('input', () => { filters.search = $('fSearch').value.trim().toLowerCase(); render(); });
+$('btnClear').addEventListener('click', () => {
+  filters = { customer: '', month: '', status: '', search: '', lateOnly: false };
+  $('fCustomer').value = ''; $('fMonth').value = ''; $('fStatus').value = ''; $('fSearch').value = '';
+  render();
+});
+$('kpiLate').addEventListener('click', () => { filters.lateOnly = !filters.lateOnly; render(); });
+
+function baseFiltered() {
+  return rows.filter(r => {
+    if (filters.customer && r.customerName !== filters.customer) return false;
+    if (filters.month && r._monthKey !== filters.month) return false;
+    if (filters.status && r.status !== filters.status) return false;
+    if (filters.search) {
+      const hay = [r.proNumber, r.bolNumber, r.invoiceNumber, r.receiver, r.shipperName, r.carrier, r.customerName]
+        .join(' ').toLowerCase();
+      if (!hay.includes(filters.search)) return false;
+    }
+    return true;
+  });
+}
+
+/* ================= RENDER ================= */
+function render() {
+  const data = baseFiltered();
+  renderKPIs(data);
+  renderCharts(data);
+  renderTable(filters.lateOnly ? data.filter(r => r._late || r._pastDue) : data);
+  $('kpiLate').classList.toggle('active', filters.lateOnly);
+  $('kLateHint').textContent = filters.lateOnly ? 'showing late only — click to clear' : 'click to filter table';
+}
+
+function pct(n, d) { return d ? Math.round(n / d * 1000) / 10 + '%' : '–'; }
+
+function renderKPIs(data) {
+  const delivered = data.filter(r => r.status === 'DELIVERED');
+  const withDates = delivered.filter(r => r._late || r._onTime);
+  const late = withDates.filter(r => r._late);
+  const transit = data.filter(r => r.status === 'IN_TRANSIT');
+  const pastDue = transit.filter(r => r._pastDue);
+  const cancelled = data.filter(r => r.status === 'CANCELLED');
+
+  $('kTotal').textContent = data.length;
+  $('kTotalHint').textContent = session.isAdmin && !filters.customer
+    ? new Set(data.map(r => r.customerName)).size + ' customers' : '';
+  $('kDelivered').textContent = delivered.length;
+  $('kDeliveredHint').textContent = pct(delivered.length, data.length) + ' of shipments';
+  $('kOnTime').textContent = pct(withDates.length - late.length, withDates.length);
+  $('kLate').textContent = late.length;
+  $('kTransit').textContent = transit.length;
+  $('kTransitHint').textContent = pastDue.length ? pastDue.length + ' past est. delivery' : '';
+  $('kCancelled').textContent = cancelled.length;
+}
+
+const C = {
+  blue: '#1d4ed8', lightBlue: '#60a5fa', green: '#16a34a', red: '#dc2626',
+  amber: '#d97706', slate: '#94a3b8', teal: '#0e7490'
+};
+
+function makeChart(id, config) {
+  if (charts[id]) charts[id].destroy();
+  charts[id] = new Chart($(id), config);
+}
+
+function topGroups(data, keyFn, n) {
+  const map = new Map();
+  data.forEach(r => {
+    const k = (keyFn(r) || '').trim() || '(Not specified)';
+    if (!map.has(k)) map.set(k, { total: 0, late: 0 });
+    const g = map.get(k);
+    g.total++;
+    if (r._late) g.late++;
+  });
+  return Array.from(map.entries()).sort((a, b) => b[1].total - a[1].total).slice(0, n);
+}
+
+function renderCharts(data) {
+  Chart.defaults.font.family = "'Segoe UI', system-ui, sans-serif";
+  Chart.defaults.color = '#475569';
+
+  /* --- Monthly stacked --- */
+  const months = new Map();
+  data.forEach(r => {
+    if (!months.has(r._monthKey)) months.set(r._monthKey, { label: r._monthLabel, onTime: 0, late: 0, other: 0 });
+    const m = months.get(r._monthKey);
+    if (r._late) m.late++;
+    else if (r._onTime) m.onTime++;
+    else m.other++;
+  });
+  const mk = Array.from(months.keys()).sort();
+  makeChart('chMonthly', {
+    type: 'bar',
+    data: {
+      labels: mk.map(k => months.get(k).label),
+      datasets: [
+        { label: 'On-Time Delivered', data: mk.map(k => months.get(k).onTime), backgroundColor: C.green, stack: 's' },
+        { label: 'Late Delivered', data: mk.map(k => months.get(k).late), backgroundColor: C.red, stack: 's' },
+        { label: 'Other / No Date Info', data: mk.map(k => months.get(k).other), backgroundColor: C.slate, stack: 's' }
+      ]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } },
+      scales: { x: { stacked: true, grid: { display: false } }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } }
+    }
+  });
+
+  /* --- Status donut --- */
+  const stMap = new Map();
+  data.forEach(r => stMap.set(r.status || 'UNKNOWN', (stMap.get(r.status || 'UNKNOWN') || 0) + 1));
+  const stKeys = Array.from(stMap.keys()).sort((a, b) => stMap.get(b) - stMap.get(a));
+  const stColors = { DELIVERED: C.green, IN_TRANSIT: C.blue, CANCELLED: C.slate, PENDING_PICKUP: C.amber };
+  makeChart('chStatus', {
+    type: 'doughnut',
+    data: {
+      labels: stKeys.map(prettyStatus),
+      datasets: [{ data: stKeys.map(k => stMap.get(k)), backgroundColor: stKeys.map(k => stColors[k] || C.teal), borderWidth: 2, borderColor: '#fff' }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false, cutout: '58%',
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } }
+    }
+  });
+
+  /* --- Late by receiver --- */
+  const lateRows = data.filter(r => r._late);
+  const lateRec = topGroups(lateRows, r => r.receiver, 10);
+  makeChart('chLateReceiver', {
+    type: 'bar',
+    data: {
+      labels: lateRec.map(([k]) => truncate(k, 28)),
+      datasets: [{ label: 'Late deliveries', data: lateRec.map(([, v]) => v.total), backgroundColor: C.red, borderRadius: 4 }]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { display: false }, tooltip: { callbacks: { title: items => lateRec[items[0].dataIndex][0] } } },
+      scales: { x: { beginAtZero: true, ticks: { precision: 0 } }, y: { grid: { display: false } } }
+    }
+  });
+
+  /* --- Shipments by receiver (stacked late/on-track) --- */
+  const recTop = topGroups(data, r => r.receiver, 10);
+  makeChart('chReceiver', stackedHBar(recTop, 'Shipments'));
+
+  /* --- Shipments by shipping location (shipper) --- */
+  const shipTop = topGroups(data, r => r.shipperName, 10);
+  makeChart('chShipper', stackedHBar(shipTop, 'Shipments'));
+
+  /* --- Late by carrier --- */
+  const carDelivered = data.filter(r => r._late || r._onTime);
+  const carTop = topGroups(carDelivered, r => r.carrier, 10)
+    .sort((a, b) => b[1].late - a[1].late);
+  makeChart('chCarrier', {
+    type: 'bar',
+    data: {
+      labels: carTop.map(([k]) => truncate(k, 28)),
+      datasets: [
+        { label: 'Late', data: carTop.map(([, v]) => v.late), backgroundColor: C.red, stack: 's', borderRadius: 3 },
+        { label: 'On-Time', data: carTop.map(([, v]) => v.total - v.late), backgroundColor: C.green, stack: 's', borderRadius: 3 }
+      ]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { title: items => carTop[items[0].dataIndex][0] } } },
+      scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked: true, grid: { display: false } } }
+    }
+  });
+}
+
+function stackedHBar(groups, label) {
+  return {
+    type: 'bar',
+    data: {
+      labels: groups.map(([k]) => truncate(k, 28)),
+      datasets: [
+        { label: 'On Track / Other', data: groups.map(([, v]) => v.total - v.late), backgroundColor: C.blue, stack: 's', borderRadius: 3 },
+        { label: 'Late', data: groups.map(([, v]) => v.late), backgroundColor: C.red, stack: 's', borderRadius: 3 }
+      ]
+    },
+    options: {
+      indexAxis: 'y', responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } }, tooltip: { callbacks: { title: items => groups[items[0].dataIndex][0] } } },
+      scales: { x: { stacked: true, beginAtZero: true, ticks: { precision: 0 } }, y: { stacked: true, grid: { display: false } } }
+    }
+  };
+}
+
+function truncate(s, n) { return s.length > n ? s.slice(0, n - 1) + '…' : s; }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+
+/* ================= TABLE ================= */
+function tableColumns() {
+  const cols = [
+    { key: 'proNumber', label: 'PRO #' },
+    { key: 'status', label: 'Status' }
+  ];
+  if (session.isAdmin) cols.push({ key: 'customerName', label: 'Customer' });
+  cols.push(
+    { key: 'carrier', label: 'Carrier' },
+    { key: 'shipperName', label: 'Shipping Location' },
+    { key: 'receiver', label: 'Receiver' },
+    { key: 'pickupDate', label: 'Pickup', date: '_pickup' },
+    { key: 'estDeliveryDate', label: 'Est. Delivery', date: '_est' },
+    { key: 'Actual Delivery Date', label: 'Actual Delivery', date: '_act' },
+    { key: '_daysLate', label: 'Delivery Performance' }
+  );
+  return cols;
+}
+
+function sortRows(data) {
+  const cols = tableColumns();
+  const col = cols.find(c => c.key === sortState.key) || cols[0];
+  const dir = sortState.dir;
+  return data.slice().sort((a, b) => {
+    let va, vb;
+    if (col.date) { va = a[col.date] ? a[col.date].getTime() : -Infinity; vb = b[col.date] ? b[col.date].getTime() : -Infinity; }
+    else if (col.key === '_daysLate') { va = a._daysLate == null ? -Infinity : a._daysLate; vb = b._daysLate == null ? -Infinity : b._daysLate; }
+    else { va = String(a[col.key] || '').toLowerCase(); vb = String(b[col.key] || '').toLowerCase(); }
+    if (va < vb) return -dir;
+    if (va > vb) return dir;
+    return 0;
+  });
+}
+
+function renderTable(data) {
+  const cols = tableColumns();
+  $('tblHeadRow').innerHTML = cols.map(c => {
+    const arrow = sortState.key === c.key ? `<span class="arrow">${sortState.dir === 1 ? '▲' : '▼'}</span>` : '';
+    return `<th data-key="${esc(c.key)}">${esc(c.label)}${arrow}</th>`;
+  }).join('');
+  $('tblHeadRow').querySelectorAll('th').forEach(th => th.addEventListener('click', () => {
+    const key = th.dataset.key;
+    if (sortState.key === key) sortState.dir = -sortState.dir;
+    else { sortState.key = key; sortState.dir = 1; }
+    render();
+  }));
+
+  const sorted = sortRows(data);
+  $('tblCount').textContent = sorted.length + ' shipment' + (sorted.length === 1 ? '' : 's') +
+    (filters.lateOnly ? ' (late only)' : '');
+  $('emptyMsg').style.display = sorted.length ? 'none' : 'block';
+
+  $('tblBody').innerHTML = sorted.map(r => {
+    const badgeClass = 'b-' + (['DELIVERED', 'IN_TRANSIT', 'CANCELLED', 'PENDING_PICKUP'].includes(r.status) ? r.status.toLowerCase() : 'other');
+    let perf;
+    if (r._late) perf = `<span class="chip-late">Late +${r._daysLate}d</span>`;
+    else if (r._onTime) perf = `<span class="chip-ontime">On Time</span>`;
+    else if (r._pastDue) perf = `<span class="chip-pastdue">Past Due +${r._daysLate}d</span>`;
+    else perf = `<span class="chip-na">—</span>`;
+    const cells = [
+      `<td>${esc(r.proNumber)}</td>`,
+      `<td><span class="badge ${badgeClass}">${esc(prettyStatus(r.status || '?'))}</span></td>`
+    ];
+    if (session.isAdmin) cells.push(`<td>${esc(r.customerName)}</td>`);
+    cells.push(
+      `<td>${esc(r.carrier)}</td>`,
+      `<td>${esc(r.shipperName)}</td>`,
+      `<td>${esc(r.receiver)}</td>`,
+      `<td>${fmtDate(r._pickup)}</td>`,
+      `<td>${fmtDate(r._est)}</td>`,
+      `<td>${fmtDate(r._act)}</td>`,
+      `<td>${perf}</td>`
+    );
+    return `<tr class="${r._late ? 'row-late' : ''}">${cells.join('')}</tr>`;
+  }).join('');
+}
+</script>
+</body>
+</html>
